@@ -163,6 +163,23 @@ svg text.dv{font-size:15px;font-weight:800;fill:var(--text);text-anchor:middle}
 .btn.sm-btn{min-height:40px;font-size:13.5px;padding:0 14px;border-radius:11px}
 .onb-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:13.5px;color:var(--muted)}
 .onb-card b{color:var(--text);display:block;margin-bottom:4px}
+.auto-banner{width:100%;display:flex;gap:12px;align-items:center;text-align:left;border:1px solid color-mix(in srgb,var(--brand) 45%,var(--line));border-radius:14px;padding:12px 14px;background:color-mix(in srgb,var(--brand) 10%,var(--surface));color:var(--text);margin:2px 0 8px}
+.auto-banner .ic{font-size:22px;flex:none}
+.auto-banner b{display:block;font-size:14px}
+.auto-banner small{color:var(--muted);font-size:12.5px}
+.rec-box{background:color-mix(in srgb,var(--brand) 6%,var(--surface));border:1px solid color-mix(in srgb,var(--brand) 30%,var(--line));border-radius:14px;padding:14px;margin:14px 0}
+.rec-box h3{margin:0 0 8px!important;color:var(--brand)!important;font-size:14.5px!important;display:flex;align-items:center;gap:6px}
+.rec-summary{font-size:13.5px;line-height:1.5;margin:0 0 12px;color:var(--text)}
+.rec-dist{display:grid;gap:7px;margin:10px 0 12px;padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:11px}
+.rec-dist-row{display:grid;grid-template-columns:108px 1fr 48px;gap:8px;align-items:center;font-size:12.5px}
+.rec-dist-row span{color:var(--muted);font-weight:700}
+.rec-dist-row b{text-align:right;font-size:12.5px}
+.rec-goal{background:color-mix(in srgb,var(--in) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--in) 40%,var(--line));border-radius:12px;padding:11px 12px;margin:10px 0;font-size:13.5px}
+.rec-goal b{color:var(--in)}
+.rec-list{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.5;color:var(--text)}
+.rec-list li{margin-bottom:6px}
+.rec-note{font-size:11.5px;color:var(--muted);margin:8px 0 0}
+.tag-auto{font-size:10.5px;font-weight:700;background:color-mix(in srgb,var(--brand) 14%,var(--surface));color:var(--brand);padding:1px 6px;border-radius:5px;margin-left:5px}
 .sw{display:flex;flex-wrap:wrap;gap:10px}
 .sw button{width:38px;height:38px;border-radius:10px;border:3px solid transparent;padding:0}
 .sw button.on{border-color:var(--text)}
@@ -292,7 +309,9 @@ svg text.dv{font-size:15px;font-weight:800;fill:var(--text);text-anchor:middle}
 <script>
 'use strict';
 /* ============ CONSTANTES E UTILITÁRIOS ============ */
-const APP_VER = '1.1.0';
+const APP_VER = '1.2.0';
+const nextPeriodo = p => { const [a, m] = p.split('/').map(Number); return m === 12 ? `${a + 1}/01` : `${a}/${pad2(m + 1)}`; };
+const prevPeriodo = p => { const [a, m] = p.split('/').map(Number); return m === 1 ? `${a - 1}/12` : `${a}/${pad2(m - 1)}`; };
 const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
 const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const MES_C = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -366,8 +385,8 @@ const DB = {
 
 /* ============ ESTADO ============ */
 const S = {
-  movs: [], cats: [], fech: [], cfg: { tema:'auto' }, persist: false,
-  ui: { tab:'movs', fStatus:'todos', fMes:'', busca:'', detTipo:'Entrada', detMes:'', detCat:'', relMes:'', donutModo:'cat', catMes:'', fechMes:'', barSel:null, sel:{ d:null, e:null } }
+  movs: [], cats: [], fech: [], cfg: { tema:'auto', autoFech:'dia1', reabertos:[] }, persist: false,
+  ui: { tab:'movs', fStatus:'todos', fMes:'', busca:'', detTipo:'Entrada', detMes:'', detCat:'', relMes:'', donutModo:'cat', catMes:'', fechMes:'', barSel:null, sel:{ d:null, e:null }, autoFechAviso:null }
 };
 const SEED = [
   ['Salário','Entrada',''], ['Renda Extra','Entrada',''], ['Outras Entradas','Entrada',''],
@@ -483,12 +502,19 @@ function renderMovs() {
   const pend = S.movs.filter(m => m.status !== 'Pago' && m.tipo === 'Despesa');
   const venc = pend.filter(m => diasAte(m.venc) <= 0);
   const prox = pend.filter(m => { const d = diasAte(m.venc); return d > 0 && d <= 3; });
+  let banners = '';
+  if (u.autoFechAviso) {
+    const { lista, ultimo } = u.autoFechAviso;
+    const nomes = lista.map(periodoLabel).join(', ');
+    banners += `<button type="button" class="auto-banner" data-fech="${ultimo}"><span class="ic">🔒</span><span><b>Fechamento automático concluído (${esc(nomes)})</b><small>Virou o mês e o relatório já foi fechado. Toque para ver o resumo e as recomendações.</small></span></button>`;
+  }
   if (venc.length || prox.length) {
     const partes = [];
     if (venc.length) partes.push(`${venc.length} vencida${venc.length > 1 ? 's' : ''} ou vencendo hoje (${fmt(venc.reduce((a, m) => a + m.valor, 0))})`);
     if (prox.length) partes.push(`${prox.length} vence${prox.length > 1 ? 'm' : ''} em até 3 dias (${fmt(prox.reduce((a, m) => a + m.valor, 0))})`);
-    $('#alertas').innerHTML = `<button class="alerta" data-act="verPend"><span class="ic">⚠️</span><span><b>Contas a pagar precisam de atenção</b><small>${partes.join(' · ')}</small></span></button>`;
-  } else $('#alertas').innerHTML = '';
+    banners += `<button type="button" class="alerta" data-act="verPend"><span class="ic">⚠️</span><span><b>Contas a pagar precisam de atenção</b><small>${partes.join(' · ')}</small></span></button>`;
+  }
+  $('#alertas').innerHTML = banners;
 
   let list = S.movs.slice();
   if (u.fMes) list = list.filter(m => m.periodo === u.fMes);
@@ -721,8 +747,118 @@ function histHTML() {
   if (!S.fech.length) return '<div class="empty sm">Nenhum mês fechado ainda.</div>';
   return S.fech.slice().sort((a, b) => b.id.localeCompare(a.id)).map(f => {
     const t = tot(f.dados.itens), s = t.e - t.s;
-    return `<button class="hist-row" data-fech="${f.id}"><span><b>🔒 ${periodoLabel(f.id)}</b><small>Fechado em ${dataHora(f.fechadoEm)}</small></span><b class="num ${s < 0 ? 'neg' : 'pos'}">${fmt(s)}</b></button>`;
+    return `<button class="hist-row" data-fech="${f.id}"><span><b>🔒 ${periodoLabel(f.id)}${f.auto ? '<span class="tag-auto">Automático</span>' : ''}</b><small>Fechado em ${dataHora(f.fechadoEm)}</small></span><b class="num ${s < 0 ? 'neg' : 'pos'}">${fmt(s)}</b></button>`;
   }).join('');
+}
+
+function analisarMes(p, d) {
+  const it = d.itens || [];
+  if (!it.length) return null;
+  const t = tot(it), saldo = t.e - t.s;
+  const D = it.filter(x => x.tipo === 'Despesa');
+  const fixas = D.filter(x => x.natureza === 'Fixa');
+  const vars = D.filter(x => x.natureza === 'Variável');
+  const ress = D.filter(x => x.natureza === 'Reserva');
+  const totFixa = fixas.reduce((a, x) => a + x.valor, 0);
+  const totVar = vars.reduce((a, x) => a + x.valor, 0);
+  const totRes = ress.reduce((a, x) => a + x.valor, 0);
+
+  const grpVar = grp(vars, x => x.cat);
+  const grpFixa = grp(fixas, x => x.cat);
+  const grpAllD = grp(D, x => x.cat);
+  const proxP = nextPeriodo(p), proxNome = periodoLabel(proxP);
+  const prevP = prevPeriodo(p);
+  const prevFech = S.fech.find(x => x.id === prevP);
+  const prevItens = prevFech ? prevFech.dados.itens : dadosFech(prevP).itens;
+  const prevVars = prevItens.filter(x => x.tipo === 'Despesa' && x.natureza === 'Variável');
+  const prevGrpVar = grp(prevVars, x => x.cat);
+
+  let resumo = `Em <b>${periodoLabel(p)}</b>, entraram <b class="pos">${fmt(t.e)}</b> e saíram <b class="neg">${fmt(t.s)}</b> (${saldo < 0 ? `déficit de <b class="neg">${fmt(saldo)}</b>` : `sobra de <b class="pos">${fmt(saldo)}</b>`}). `;
+  if (totFixa > 0) resumo += `Suas despesas fixas essenciais somaram <b>${fmt(totFixa)}</b>${grpFixa.length ? ` (${grpFixa.slice(0, 2).map(x => esc(x.k)).join(', ')})` : ''}. `;
+  if (grpVar.length) {
+    const listaVar = grpVar.slice(0, 3).map(x => `<b>${esc(x.k)}</b> (${fmt(x.v)})`).join(', ');
+    resumo += `Nos gastos variáveis do dia a dia (<b>${fmt(totVar)}</b>), o dinheiro foi principalmente para: ${listaVar}.`;
+  } else if (grpAllD.length) {
+    const listaD = grpAllD.slice(0, 3).map(x => `<b>${esc(x.k)}</b> (${fmt(x.v)})`).join(', ');
+    resumo += `As maiores saídas foram em: ${listaD}.`;
+  }
+
+  const dicas = [];
+  let metaEconomia = 0;
+  let alvosTexto = '';
+
+  if (grpVar.length) {
+    const pctCorte = (saldo < 0 || (t.e > 0 && totVar / t.e > 0.35)) ? 0.25 : 0.20;
+    const alvos = grpVar.slice(0, 3);
+    metaEconomia = Math.round(alvos.reduce((a, x) => a + x.v * pctCorte, 0) * 100) / 100;
+    alvosTexto = alvos.map(x => `<b>${esc(x.k)}</b>`).join(', ');
+
+    alvos.forEach(c => {
+      const itensCat = vars.filter(x => x.cat === c.k).sort((a, b) => b.valor - a.valor);
+      const maiorItem = itensCat[0];
+      const tetoSugerido = Math.max(0, c.v * (1 - pctCorte));
+      const pPrevCat = prevGrpVar.find(x => x.k === c.k);
+      let extra = '';
+      if (pPrevCat && pPrevCat.v > 0 && c.v > pPrevCat.v * 1.15 && (c.v - pPrevCat.v) >= 25) {
+        const altaPct = Math.round(((c.v - pPrevCat.v) / pPrevCat.v) * 100);
+        extra = ` (subiu <b>${altaPct}%</b> em relação a ${periodoLabel(prevP)})`;
+      } else if (c.n >= 4) {
+        extra = ` (foram <b>${c.n} compras/lançamentos</b> picados no mês)`;
+      } else if (maiorItem && c.n > 1) {
+        extra = ` (maior gasto: <i>${esc(maiorItem.titulo)}</i> de ${fmt(maiorItem.valor)})`;
+      }
+      dicas.push(`<b>Evitar excessos em ${esc(c.k)}:</b> consumiu <b>${fmt(c.v)}</b>${extra}. Tente limitar essa categoria a no máximo <b>${fmt(tetoSugerido)}</b> em ${proxNome} (cerca de <b>${fmt(tetoSugerido / 4)}/semana</b>).`);
+    });
+  } else {
+    dicas.push(`Você não registrou despesas variáveis neste mês — suas saídas ficaram concentradas em contas fixas/reservas, onde não há corte imediato a fazer.`);
+  }
+
+  if (t.e > 0) {
+    const pctFixa = (totFixa / t.e) * 100;
+    const pctVar = (totVar / t.e) * 100;
+    if (pctVar > 35) {
+      dicas.push(`<b>Atenção ao peso dos gastos variáveis:</b> eles consumiram <b>${pctVar.toFixed(0)}%</b> da sua renda (o ideal é manter abaixo de 30%). Reduzir compras por impulso já libera folga imediata no orçamento.`);
+    }
+    if (pctFixa > 60) {
+      dicas.push(`<b>Comprometimento fixo alto (${pctFixa.toFixed(0)}% da renda):</b> como aluguel, luz e internet não podem ser cortados de uma hora para outra, evite assumir novas parcelas fixas nos próximos meses.`);
+    }
+  }
+
+  const pendDesp = D.filter(x => x.status !== 'Pago');
+  if (pendDesp.length) {
+    const totPendD = pendDesp.reduce((a, x) => a + x.valor, 0);
+    dicas.push(`<b>Pendências em aberto (${fmt(totPendD)}):</b> priorize quitar ${pendDesp.length === 1 ? `<i>${esc(pendDesp[0].titulo)}</i>` : `as ${pendDesp.length} contas pendentes`} logo no início de ${proxNome} para não acumular juros.`);
+  }
+
+  if (saldo > 0 && totRes === 0) {
+    dicas.push(`<b>Faça a sobra render:</b> você fechou com saldo positivo de <b>${fmt(saldo)}</b>, mas não destinou nada para <b>Reserva / Investimentos</b>. Separe parte desse valor logo que receber no próximo mês.`);
+  } else if (saldo > 0 && totRes > 0) {
+    dicas.push(`<b>Bom ritmo de reserva:</b> você já guardou <b>${fmt(totRes)}</b> este mês. Somando a economia sugerida nas despesas variáveis, você acelera ainda mais sua meta financeira.`);
+  }
+
+  return { t, saldo, totFixa, totVar, totRes, resumo, dicas, metaEconomia, alvosTexto, proxNome };
+}
+
+function recomendacoesHTML(p, d, compacto) {
+  const a = analisarMes(p, d);
+  if (!a) return '';
+  const baseRenda = Math.max(a.t.e, a.t.s, 1);
+  const pFixa = Math.min(100, (a.totFixa / baseRenda) * 100);
+  const pVar = Math.min(100, (a.totVar / baseRenda) * 100);
+  const pRes = Math.min(100, ((a.totRes + Math.max(0, a.saldo)) / baseRenda) * 100);
+
+  return `<section class="rec-box">
+    <h3>💡 Análise e recomendações para ${esc(a.proxNome)}</h3>
+    <p class="rec-summary">${a.resumo}</p>
+    ${a.t.e > 0 ? `<div class="rec-dist">
+      <div class="rec-dist-row"><span>Contas fixas</span><div class="bar"><i style="width:${pFixa}%;background:#dc2626"></i></div><b class="num">${pct(a.totFixa, a.t.e)}</b></div>
+      <div class="rec-dist-row"><span>Gastos variáveis</span><div class="bar"><i style="width:${pVar}%;background:#f59e0b"></i></div><b class="num">${pct(a.totVar, a.t.e)}</b></div>
+      <div class="rec-dist-row"><span>Reserva / Sobra</span><div class="bar"><i style="width:${pRes}%;background:var(--in)"></i></div><b class="num">${pct(a.totRes + Math.max(0, a.saldo), a.t.e)}</b></div>
+    </div>` : ''}
+    ${a.metaEconomia > 0 ? `<div class="rec-goal">🎯 <b>Meta sugerida para ${esc(a.proxNome)}:</b> evitando excessos em ${a.alvosTexto}, você pode economizar cerca de <b>${fmt(a.metaEconomia)}</b> no próximo mês (<b>${fmt(a.metaEconomia * 12)}/ano</b>) para investir ou reforçar sua reserva.</div>` : ''}
+    ${compacto ? `<button type="button" class="btn sec sm-btn block" style="margin:8px 0 0" data-fech="${p}">Ver plano completo de economia (${a.dicas.length} dicas)</button>` : `<ul class="rec-list">${a.dicas.map(x => `<li>${x}</li>`).join('')}</ul>`}
+    <p class="rec-note">* Análise feita apenas sobre despesas variáveis e não essenciais, preservando contas fixas como moradia, água, luz e internet.</p>
+  </section>`;
 }
 
 function renderRel() {
@@ -734,6 +870,8 @@ function renderRel() {
   const desp = base.filter(m => m.tipo === 'Despesa'), ent = base.filter(m => m.tipo === 'Entrada');
   const rotulo = u.relMes ? periodoLabel(u.relMes) : 'Todos os meses';
   const saldoReal = tAll.ep - tAll.sp;
+  const mesDiag = u.relMes || (pers.length ? pers[pers.length - 1] : periodoAtual());
+  const dadosDiag = S.fech.find(x => x.id === mesDiag)?.dados || dadosFech(mesDiag);
   v.innerHTML = `
     <div class="kpis">
       <div class="kpi main"><span>Saldo real atual</span><b class="num">${fmt(saldoReal)}</b><small>Tudo o que já foi recebido menos tudo o que já foi pago</small></div>
@@ -741,6 +879,7 @@ function renderRel() {
       <div class="kpi"><span>A pagar</span><b class="num neg">${fmt(tb.sn)}</b><small>${rotulo}</small></div>
     </div>
     <button class="btn pri block" data-act="abrirFech">Abrir fechamento do mês</button>
+    ${recomendacoesHTML(mesDiag, dadosDiag, true)}
     <div class="card"><h4>Entradas x saídas mês a mês</h4>${barChart(pers)}</div>
     <label class="field">Período dos gráficos de rosca e dos totais pendentes<select id="relMes">${opcoesMes(u.relMes, true)}</select></label>
     <div class="card"><div class="card-h"><h4>Despesas</h4><div class="seg sm"><button data-act="donutModo" data-v="cat" class="${u.donutModo === 'cat' ? 'on' : ''}">Categoria</button><button data-act="donutModo" data-v="nat" class="${u.donutModo === 'nat' ? 'on' : ''}">Natureza</button></div></div>
@@ -778,7 +917,7 @@ function relatorioHTML(p, d, f) {
   const sinal = x => x.tipo === 'Entrada' ? '+' : '−';
   return `<article class="rep">
     <div class="rep-h"><div><small>Relatório de fechamento mensal</small><h2>${periodoLabel(p)}</h2><small class="num">Período ${p}</small></div>
-      <div class="rep-st ${f ? 'ok' : ''}">${f ? '🔒 Fechado em<br>' + dataHora(f.fechadoEm) : 'Prévia<br>mês em aberto'}</div></div>
+      <div class="rep-st ${f ? 'ok' : ''}">${f ? `🔒 Fechado ${f.auto ? 'automaticamente ' : ''}em<br>` + dataHora(f.fechadoEm) : 'Prévia<br>mês em aberto'}</div></div>
     <div class="rep-kpis">
       <div><span>Total de entradas</span><b class="num pos">${fmt(t.e)}</b></div>
       <div><span>Total de saídas</span><b class="num neg">${fmt(t.s)}</b></div>
@@ -791,6 +930,7 @@ function relatorioHTML(p, d, f) {
       <tr><td>Pendente a receber</td><td class="r num">${fmt(t.en)}</td></tr>
       <tr><td>Pendente a pagar</td><td class="r num">${fmt(t.sn)}</td></tr>
     </tbody></table>
+    ${recomendacoesHTML(p, d, false)}
     <h3>Entradas por fonte / categoria</h3>${tabGrp(grp(E, x => x.cat), t.e, 'pos', 'Fonte')}
     <h3>Saídas por categoria</h3>${tabGrp(grp(D, x => x.cat), t.s, 'neg', 'Categoria')}
     <h3>Saídas por natureza</h3>${tabGrp(grp(D, x => x.natureza), t.s, 'neg', 'Natureza')}
@@ -1004,8 +1144,11 @@ function openCatForm(id) {
 /* ============ CONFIGURAÇÕES, BACKUP E EXPORTAÇÃO ============ */
 function openConfig() {
   const t = S.cfg.tema || 'auto';
+  const af = S.cfg.autoFech || 'dia1';
   openSheet(`<h2>Configurações</h2>
     <div class="field"><span>Tema</span><div class="seg">${[['auto', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']].map(([v, l]) => `<button data-act="tema" data-v="${v}" class="${t === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="field"><span>Fechamento automático do mês</span><div class="seg">${[['dia1', 'No dia 1º'], ['dia5', 'Após dia 5'], ['manual', 'Manual']].map(([v, l]) => `<button data-act="autoFech" data-v="${v}" class="${af === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <p class="hint" style="margin-top:-6px">${af === 'dia1' ? 'Assim que vira o mês, o mês anterior é fechado e salvo automaticamente.' : (af === 'dia5' ? 'Fecha automaticamente a partir do dia 5 do mês seguinte, dando margem para ajustar contas do fim do mês.' : 'Os meses só fecham quando você tocar em "Fechar e travar este mês".')}</p>
     <h3 class="sh">Backup e exportação</h3>
     <button class="btn sec block" data-act="exportJson">💾 Exportar backup completo (.json)</button>
     <button class="btn sec block" data-act="importJson">📥 Importar backup (.json)</button>
@@ -1064,14 +1207,18 @@ const ACOES = {
     if (!d.itens.length) return toast('Não há lançamentos neste mês.');
     const pend = d.itens.filter(x => x.status !== 'Pago').length;
     if (!confirm(`Fechar ${periodoLabel(p)}?${pend ? `\n\nAtenção: ainda há ${pend} lançamento(s) pendente(s). Eles ficarão registrados como "não pagos" no fechamento.` : ''}\n\nOs lançamentos deste mês ficarão bloqueados até você reabrir.`)) return;
-    const f = { id:p, periodo:p, fechadoEm:new Date().toISOString(), dados:d };
+    const f = { id:p, periodo:p, fechadoEm:new Date().toISOString(), auto:false, dados:d };
     S.fech.push(f); await DB.put('fech', f);
+    const reab = (S.cfg.reabertos || []).filter(x => x !== p);
+    await setCfg('reabertos', reab);
     renderFech(); toast(`${periodoLabel(p)} fechado e salvo no histórico.`);
   },
   reabrir: async () => {
     const { p } = fechAtual();
     if (!confirm(`Reabrir ${periodoLabel(p)}?\nO retrato salvo será descartado e os lançamentos voltam a ser editáveis. Você pode fechar de novo depois.`)) return;
     S.fech = S.fech.filter(x => x.id !== p); await DB.del('fech', p);
+    const reab = [...new Set([...(S.cfg.reabertos || []), p])];
+    await setCfg('reabertos', reab);
     renderFech(); toast(`${periodoLabel(p)} reaberto.`);
   },
   imprimir: () => {
@@ -1082,8 +1229,9 @@ const ACOES = {
     setTimeout(() => { window.print(); document.title = tituloOrig; }, 100);
   },
   compartilhar: async () => {
-    const { p, d } = fechAtual(), t = tot(d.itens), pend = d.itens.filter(x => x.status !== 'Pago');
-    const texto = `Fechamento ${periodoLabel(p)}\nEntradas: ${fmt(t.e)}\nSaídas: ${fmt(t.s)}\n${t.e - t.s < 0 ? 'Déficit' : 'Sobra'}: ${fmt(t.e - t.s)}\nRealizado: ${fmt(t.ep - t.sp)}\nPendências: ${pend.length} (${fmt(t.en + t.sn)})`;
+    const { p, d } = fechAtual(), t = tot(d.itens), pend = d.itens.filter(x => x.status !== 'Pago'), a = analisarMes(p, d);
+    const recTxt = (a && a.metaEconomia > 0) ? `\nMeta para ${a.proxNome}: economizar ${fmt(a.metaEconomia)} reduzindo excessos em ${a.alvosTexto.replace(/<[^>]+>/g, '')}.` : '';
+    const texto = `Fechamento ${periodoLabel(p)}\nEntradas: ${fmt(t.e)}\nSaídas: ${fmt(t.s)}\n${t.e - t.s < 0 ? 'Déficit' : 'Sobra'}: ${fmt(t.e - t.s)}\nRealizado: ${fmt(t.ep - t.sp)}\nPendências: ${pend.length} (${fmt(t.en + t.sn)})${recTxt}`;
     try {
       if (navigator.share) await navigator.share({ title:'Fechamento ' + periodoLabel(p), text:texto });
       else { await navigator.clipboard.writeText(texto); toast('Resumo copiado. Cole onde quiser.'); }
@@ -1091,6 +1239,7 @@ const ACOES = {
   },
   csvMes: () => { const { p, d } = fechAtual(); baixar(`financas-${p.replace('/', '-')}.csv`, csvDe(d.itens), 'text/csv;charset=utf-8'); },
   tema: async el => { await setCfg('tema', el.dataset.v); aplicarTema(); openConfig(); },
+  autoFech: async el => { await setCfg('autoFech', el.dataset.v); await verificarFechamentoAutomatico(true); openConfig(); render(); },
   exportJson: async () => {
     const agora = new Date().toISOString();
     const dados = { app:'minhas-financas', versao:1, exportadoEm:agora, movs:S.movs, cats:S.cats, fech:S.fech, cfg:{ tema:S.cfg.tema } };
@@ -1177,6 +1326,39 @@ function registrarSW() {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (recarregando) return; recarregando = true; location.reload(); });
 }
 
+/* ============ FECHAMENTO AUTOMÁTICO NA VIRADA DO MÊS ============ */
+async function verificarFechamentoAutomatico(silencioso) {
+  const modo = S.cfg.autoFech || 'dia1';
+  if (modo === 'manual') return [];
+  const pAtual = periodoAtual();
+  const diaHoje = +hoje().slice(8, 10);
+  const pAnterior = prevPeriodo(pAtual);
+  const reabertos = new Set(S.cfg.reabertos || []);
+  const persComMovs = [...new Set(S.movs.map(m => m.periodo).filter(Boolean))].sort();
+  const recemFechados = [];
+
+  for (const p of persComMovs) {
+    if (p >= pAtual) continue;
+    if (modo === 'dia5' && p === pAnterior && diaHoje < 5) continue;
+    if (isFechado(p) || reabertos.has(p)) continue;
+    const d = dadosFech(p);
+    if (!d.itens.length) continue;
+    const f = { id:p, periodo:p, fechadoEm:new Date().toISOString(), auto:true, dados:d };
+    S.fech.push(f);
+    await DB.put('fech', f);
+    recemFechados.push(p);
+  }
+
+  if (recemFechados.length) {
+    const ultimo = recemFechados[recemFechados.length - 1];
+    S.ui.autoFechAviso = { lista:recemFechados, ultimo };
+    if (!silencioso) {
+      toast(`${periodoLabel(ultimo)} foi fechado automaticamente.`, { label:'Ver relatório', fn:() => openFech(ultimo) });
+    }
+  }
+  return recemFechados;
+}
+
 /* ============ INICIALIZAÇÃO ============ */
 async function init() {
   try {
@@ -1185,6 +1367,7 @@ async function init() {
     S.movs = movs; S.cats = cats; S.fech = fech;
     cfg.forEach(c => { S.cfg[c.k] = c.v; });
     var showOnboarding = (!S.cats.length && !S.cfg.seeded && !S.movs.length);
+    await verificarFechamentoAutomatico(false);
   } catch (err) {
     document.querySelector('main').innerHTML = `<div class="empty">Não foi possível abrir o banco de dados local.<br><small>${esc(err && err.message)}</small><br><br>Verifique se o navegador não está em modo anônimo.</div>`;
     return;
@@ -1193,6 +1376,12 @@ async function init() {
   S.ui.relMes = periodoAtual();
   aplicarTema();
   render();
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible') {
+      const novos = await verificarFechamentoAutomatico(false);
+      if (novos.length) render();
+    }
+  });
   if (navigator.storage && navigator.storage.persist) {
     navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(ok => { S.persist = !!ok; }).catch(() => {});
   }
