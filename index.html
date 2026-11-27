@@ -150,12 +150,19 @@ svg text.dv{font-size:15px;font-weight:800;fill:var(--text);text-anchor:middle}
 .sec-h{display:flex;justify-content:space-between;align-items:baseline;margin:18px 4px 8px}
 .sec-h h3{font-size:15px;font-weight:800}
 .card.list{padding:2px 12px}
-.cat-row{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:var(--text);padding:12px 2px;border-bottom:1px solid var(--line);text-align:left;min-height:56px}
+.cat-row{display:flex;align-items:center;gap:6px;width:100%;border-bottom:1px solid var(--line);min-height:56px}
 .cat-row:last-child{border-bottom:0}
-.cat-row i{width:14px;height:14px;border-radius:4px;flex:none}
-.cat-row span{flex:1;min-width:0;font-weight:600}
-.cat-row small{display:block;font-weight:400;color:var(--muted);font-size:12px}
-.cat-row b{white-space:nowrap}
+.cat-main{display:flex;align-items:center;gap:12px;flex:1;min-width:0;border:0;background:none;color:var(--text);padding:12px 2px;text-align:left;min-height:56px}
+.cat-main i{width:14px;height:14px;border-radius:4px;flex:none}
+.cat-main span{flex:1;min-width:0;font-weight:600}
+.cat-main small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.cat-main b{white-space:nowrap}
+.cat-del{width:40px;height:40px;border-radius:10px;border:1px solid transparent;background:none;color:var(--muted);display:grid;place-items:center;flex:none;padding:0}
+.cat-del:hover,.cat-del:active{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,var(--surface));border-color:color-mix(in srgb,var(--danger) 30%,var(--line))}
+.cat-del svg{width:18px;height:18px}
+.btn.sm-btn{min-height:40px;font-size:13.5px;padding:0 14px;border-radius:11px}
+.onb-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:13.5px;color:var(--muted)}
+.onb-card b{color:var(--text);display:block;margin-bottom:4px}
 .sw{display:flex;flex-wrap:wrap;gap:10px}
 .sw button{width:38px;height:38px;border-radius:10px;border:3px solid transparent;padding:0}
 .sw button.on{border-color:var(--text)}
@@ -285,7 +292,8 @@ svg text.dv{font-size:15px;font-weight:800;fill:var(--text);text-anchor:middle}
 <script>
 'use strict';
 /* ============ CONSTANTES E UTILITÁRIOS ============ */
-const APP_VER = '1.0.0';
+const APP_VER = '1.1.0';
+const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
 const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const MES_C = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const FORMAS = ['Pix','Crédito','Débito','Dinheiro','Transferência'];
@@ -362,10 +370,10 @@ const S = {
   ui: { tab:'movs', fStatus:'todos', fMes:'', busca:'', detTipo:'Entrada', detMes:'', detCat:'', relMes:'', donutModo:'cat', catMes:'', fechMes:'', barSel:null, sel:{ d:null, e:null } }
 };
 const SEED = [
-  ['Salário Líquido','Entrada',''], ['Ajuda de Custo (Combustível/VA)','Entrada',''], ['Outras Entradas','Entrada',''],
-  ['Faculdade','Despesa','Fixa'], ['Internet','Despesa','Fixa'], ['Plano de Celular','Despesa','Fixa'], ['Combustível','Despesa','Fixa'], ['Parcela Nubank','Despesa','Fixa'], ['Academia','Despesa','Fixa'],
-  ['Alimentação Extra / Lazer','Despesa','Variável'], ['Compras','Despesa','Variável'], ['Saúde','Despesa','Variável'], ['Transporte','Despesa','Variável'], ['Outros','Despesa','Variável'],
-  ['Reserva de Emergência','Despesa','Reserva'], ['Fundo de Manutenção do Carro','Despesa','Reserva']
+  ['Salário','Entrada',''], ['Renda Extra','Entrada',''], ['Outras Entradas','Entrada',''],
+  ['Moradia (Aluguel / Condomínio)','Despesa','Fixa'], ['Água, Luz e Internet','Despesa','Fixa'], ['Plano de Celular / Assinaturas','Despesa','Fixa'], ['Transporte / Combustível','Despesa','Fixa'], ['Cartão de Crédito','Despesa','Fixa'],
+  ['Alimentação / Mercado','Despesa','Variável'], ['Lazer / Restaurantes','Despesa','Variável'], ['Saúde / Farmácia','Despesa','Variável'], ['Compras','Despesa','Variável'], ['Outros','Despesa','Variável'],
+  ['Reserva de Emergência','Despesa','Reserva'], ['Metas / Investimentos','Despesa','Reserva']
 ];
 
 const cat = id => S.cats.find(c => c.id === id);
@@ -829,24 +837,132 @@ function openFech(p) {
 /* ============ ABA 4 — CATEGORIAS ============ */
 function renderCats() {
   const u = S.ui, p = u.catMes || periodoAtual(), lista = doMes(p);
+  const semUso = S.cats.filter(c => !S.movs.some(m => m.catId === c.id));
   const secs = [
     ['Entradas', c => c.tipo === 'Entrada', 'pos'],
     ['Despesas fixas', c => c.tipo === 'Despesa' && c.natureza === 'Fixa', 'neg'],
     ['Despesas variáveis', c => c.tipo === 'Despesa' && c.natureza === 'Variável', 'neg'],
     ['Reservas / metas', c => c.tipo === 'Despesa' && c.natureza === 'Reserva', 'neg']
   ];
+  let bulkBar = '';
+  if (semUso.length) {
+    const lbl = S.movs.length === 0
+      ? `🗑️ Limpar todas as categorias (${semUso.length})`
+      : `🗑️ Excluir ${semUso.length} categoria${semUso.length > 1 ? 's' : ''} sem uso`;
+    bulkBar = `<button type="button" class="btn sec sm-btn block" data-act="limparCats">${lbl}</button>`;
+  } else if (!S.cats.length) {
+    bulkBar = `<button type="button" class="btn sec sm-btn block" data-act="restaurarCats">✨ Carregar categorias sugeridas</button>`;
+  }
   $('#v-cats').innerHTML = `<div class="search"><select id="catMes" style="width:auto;flex:1">${opcoesMes(p, false)}</select><button class="btn pri" data-act="novaCat">+ Nova</button></div>
-    <p class="hint">Valores acumulados em ${periodoLabel(p)}. Toque em uma categoria para editar.</p>` +
+    ${bulkBar}
+    <p class="hint">Valores acumulados em ${periodoLabel(p)}. Toque no nome para editar ou na lixeira para excluir.</p>` +
     secs.map(([titulo, filtro, cls]) => {
       const cs = S.cats.filter(filtro).sort((a, b) => (a.ordem ?? 99) - (b.ordem ?? 99) || a.nome.localeCompare(b.nome));
       let totSec = 0;
       const rows = cs.map(c => {
         const ms = lista.filter(m => m.catId === c.id), v = ms.reduce((a, m) => a + m.valor, 0); totSec += v;
         const pend = ms.filter(m => m.status !== 'Pago').length;
-        return `<button class="cat-row" data-cat="${c.id}"><i style="background:${c.cor}"></i><span>${esc(c.nome)}<small>${ms.length} lançamento${ms.length !== 1 ? 's' : ''}${pend ? ` · ${pend} pendente${pend > 1 ? 's' : ''}` : ''}</small></span><b class="num ${v ? cls : ''}">${fmt(v)}</b></button>`;
+        return `<div class="cat-row">
+          <button type="button" class="cat-main" data-cat="${c.id}"><i style="background:${c.cor}"></i><span>${esc(c.nome)}<small>${ms.length} lançamento${ms.length !== 1 ? 's' : ''}${pend ? ` · ${pend} pendente${pend > 1 ? 's' : ''}` : ''}</small></span><b class="num ${v ? cls : ''}">${fmt(v)}</b></button>
+          <button type="button" class="cat-del" data-delcat="${c.id}" aria-label="Excluir ${esc(c.nome)}" title="Excluir categoria">${ICON_TRASH}</button>
+        </div>`;
       }).join('');
       return `<div class="sec-h"><h3>${titulo}</h3><b class="num ${cls}">${fmt(totSec)}</b></div><div class="card list">${rows || '<div class="empty sm">Nenhuma categoria.</div>'}</div>`;
     }).join('');
+}
+
+async function excluirCategoria(id) {
+  const orig = cat(id);
+  if (!orig) return;
+  const afetados = S.movs.filter(m => m.catId === orig.id);
+  if (!afetados.length) {
+    if (!confirm(`Excluir a categoria "${orig.nome}"?`)) return;
+    S.cats = S.cats.filter(c => c.id !== orig.id);
+    await DB.del('cats', orig.id);
+    closeSheet(); render(); toast(`Categoria "${orig.nome}" excluída.`);
+    return;
+  }
+  const alternativas = S.cats.filter(c => c.id !== orig.id && c.tipo === orig.tipo)
+    .sort((a, b) => (a.ordem ?? 99) - (b.ordem ?? 99) || a.nome.localeCompare(b.nome));
+  openSheet(`<h2>Excluir "${esc(orig.nome)}"?</h2>
+    <p class="hint">Esta categoria está vinculada a <b>${afetados.length} lançamento${afetados.length > 1 ? 's' : ''}</b>. Escolha para onde mover esses lançamentos antes de excluir:</p>
+    <label class="field">Mover lançamentos para
+      <select id="reCat">
+        ${alternativas.map(c => `<option value="${c.id}">${esc(c.nome)}${c.natureza ? ' (' + c.natureza + ')' : ''}</option>`).join('')}
+        <option value="">Sem categoria</option>
+      </select>
+    </label>
+    <div class="actions">
+      <button type="button" class="btn danger" id="btnConfirmReCat">Mover lançamentos e excluir</button>
+      <button type="button" class="btn ghost" data-act="fecharSheet">Cancelar</button>
+    </div>`);
+  $('#btnConfirmReCat').onclick = async () => {
+    const destId = $('#reCat').value;
+    const destCat = destId ? cat(destId) : null;
+    afetados.forEach(m => {
+      m.catId = destId;
+      if (destCat && destCat.tipo === 'Despesa' && destCat.natureza) m.natureza = destCat.natureza;
+    });
+    await DB.putMany('movs', afetados);
+    S.cats = S.cats.filter(c => c.id !== orig.id);
+    await DB.del('cats', orig.id);
+    closeSheet(); render(); toast(`Lançamentos movidos e "${orig.nome}" excluída.`);
+  };
+}
+
+async function limparCategoriasSemUso() {
+  const semUso = S.cats.filter(c => !S.movs.some(m => m.catId === c.id));
+  if (!semUso.length) return toast('Todas as categorias atuais possuem lançamentos.');
+  const msg = S.movs.length === 0
+    ? `Excluir todas as ${semUso.length} categorias para você cadastrar as suas do zero?`
+    : `Excluir ${semUso.length} categoria(s) que não possuem nenhum lançamento?`;
+  if (!confirm(msg)) return;
+  const ids = new Set(semUso.map(c => c.id));
+  S.cats = S.cats.filter(c => !ids.has(c.id));
+  for (const id of ids) await DB.del('cats', id);
+  render();
+  toast(`${semUso.length} categoria(s) excluída(s).`);
+}
+
+async function restaurarCategoriasPadrao() {
+  const existentes = new Set(S.cats.map(c => c.tipo + ':' + norm(c.nome)));
+  const novas = [];
+  SEED.forEach(([nome, tipo, natureza], i) => {
+    if (!existentes.has(tipo + ':' + norm(nome))) {
+      novas.push({ id:uid(), nome, tipo, natureza, cor:PALETA[(S.cats.length + i) % PALETA.length], ordem:i });
+    }
+  });
+  if (!novas.length) return toast('As categorias sugeridas já estão cadastradas.');
+  S.cats.push(...novas);
+  await DB.putMany('cats', novas);
+  await setCfg('seeded', true);
+  render();
+  toast(`${novas.length} categoria(s) sugerida(s) adicionada(s).`);
+}
+
+function openOnboarding() {
+  openSheet(`<h2>Bem-vindo ao Minhas Finanças</h2>
+    <div class="onb-card">
+      <b>100% offline e privado no seu celular</b>
+      Seus lançamentos ficam salvos apenas neste aparelho, sem precisar de conta ou internet.
+    </div>
+    <p class="hint">Como você prefere configurar suas categorias de entradas e despesas?</p>
+    <div class="actions">
+      <button type="button" class="btn pri" id="onbSugeridas">Usar categorias sugeridas (recomendado)</button>
+      <button type="button" class="btn sec" id="onbZero">Começar do zero (cadastrar as minhas)</button>
+    </div>
+    <p class="hint">Você poderá editar, criar ou excluir qualquer categoria a qualquer momento na aba <b>Categorias</b>.</p>`);
+  $('#onbSugeridas').onclick = async () => {
+    await restaurarCategoriasPadrao();
+    closeSheet();
+    toast('Pronto! Toque no + para fazer seu primeiro lançamento.');
+  };
+  $('#onbZero').onclick = async () => {
+    await setCfg('seeded', true);
+    closeSheet();
+    setTab('cats');
+    setTimeout(() => openCatForm(null), 150);
+  };
 }
 
 function openCatForm(id) {
@@ -854,7 +970,7 @@ function openCatForm(id) {
   const f = orig ? { ...orig } : { nome:'', tipo:'Despesa', natureza:'Variável', cor:PALETA[S.cats.length % PALETA.length] };
   const uso = orig ? S.movs.filter(m => m.catId === orig.id).length : 0;
   openSheet(`<h2>${orig ? 'Editar categoria' : 'Nova categoria'}</h2>
-    <label class="field">Nome<input id="cNome" maxlength="50" value="${esc(f.nome)}" placeholder="Ex.: Pet, Streaming" autocomplete="off"></label>
+    <label class="field">Nome<input id="cNome" maxlength="50" value="${esc(f.nome)}" placeholder="Ex.: Salário, Aluguel, Mercado" autocomplete="off"></label>
     <div class="field"><span>Tipo</span><div class="seg tipo" id="cTipo"><button type="button" data-v="Entrada">Entrada</button><button type="button" data-v="Despesa">Despesa</button></div></div>
     <label class="field" id="wcNat">Natureza<select id="cNat">${NATS.map(n => `<option ${n === f.natureza ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <div class="field"><span>Cor</span><div class="sw" id="cCor">${PALETA.map(c => `<button type="button" data-v="${c}" style="background:${c}" aria-label="Cor ${c}"></button>`).join('')}</div></div>
@@ -882,13 +998,7 @@ function openCatForm(id) {
     await DB.put('cats', orig || obj);
     closeSheet(); render(); toast('Categoria salva.');
   };
-  if (orig) $('#cDel').onclick = async () => {
-    if (uso) return toast(`Categoria usada em ${uso} lançamento(s). Altere-os para outra categoria antes de excluir.`);
-    if (!confirm(`Excluir a categoria "${orig.nome}"?`)) return;
-    S.cats = S.cats.filter(c => c.id !== orig.id);
-    await DB.del('cats', orig.id);
-    closeSheet(); render(); toast('Categoria excluída.');
-  };
+  if (orig) $('#cDel').onclick = () => excluirCategoria(orig.id);
 }
 
 /* ============ CONFIGURAÇÕES, BACKUP E EXPORTAÇÃO ============ */
@@ -945,6 +1055,8 @@ const ACOES = {
   detCat: el => { S.ui.detCat = el.dataset.v; renderDet(); },
   donutModo: el => { S.ui.donutModo = el.dataset.v; S.ui.sel.d = null; renderRel(); },
   novaCat: () => openCatForm(null),
+  limparCats: () => limparCategoriasSemUso(),
+  restaurarCats: () => restaurarCategoriasPadrao(),
   abrirFech: () => openFech(),
   fecharFech: () => popOverlay(),
   travar: async () => {
@@ -1008,7 +1120,7 @@ const ACOES = {
 
 /* ============ EVENTOS ============ */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-tab],[data-tog],[data-edit],[data-act],[data-st],[data-seg],[data-bar],[data-cat],[data-fech]');
+  const el = e.target.closest('[data-tab],[data-tog],[data-edit],[data-act],[data-st],[data-seg],[data-bar],[data-cat],[data-delcat],[data-fech]');
   if (!el) return;
   const ds = el.dataset;
   if (ds.tab) return setTab(ds.tab);
@@ -1017,6 +1129,7 @@ document.addEventListener('click', e => {
   if (ds.st) { S.ui.fStatus = ds.st; return renderMovs(); }
   if (ds.seg) { const [id, i] = ds.seg.split(':'); S.ui.sel[id] = S.ui.sel[id] === +i ? null : +i; return renderRel(); }
   if (ds.bar) { S.ui.barSel = ds.bar; return renderRel(); }
+  if (ds.delcat) return excluirCategoria(ds.delcat);
   if (ds.cat) return openCatForm(ds.cat);
   if (ds.fech) return openFech(ds.fech);
   if (ds.act && ACOES[ds.act]) return ACOES[ds.act](el, e);
@@ -1071,11 +1184,7 @@ async function init() {
     const [movs, cats, fech, cfg] = await Promise.all([DB.all('movs'), DB.all('cats'), DB.all('fech'), DB.all('cfg')]);
     S.movs = movs; S.cats = cats; S.fech = fech;
     cfg.forEach(c => { S.cfg[c.k] = c.v; });
-    if (!S.cats.length && !S.cfg.seeded) {
-      S.cats = SEED.map(([nome, tipo, natureza], i) => ({ id:uid(), nome, tipo, natureza, cor:PALETA[i % PALETA.length], ordem:i }));
-      await DB.putMany('cats', S.cats);
-      await setCfg('seeded', true);
-    }
+    var showOnboarding = (!S.cats.length && !S.cfg.seeded && !S.movs.length);
   } catch (err) {
     document.querySelector('main').innerHTML = `<div class="empty">Não foi possível abrir o banco de dados local.<br><small>${esc(err && err.message)}</small><br><br>Verifique se o navegador não está em modo anônimo.</div>`;
     return;
@@ -1088,6 +1197,7 @@ async function init() {
     navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(ok => { S.persist = !!ok; }).catch(() => {});
   }
   registrarSW();
+  if (showOnboarding) openOnboarding();
 }
 init();
 </script>

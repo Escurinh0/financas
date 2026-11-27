@@ -1,6 +1,6 @@
 /* Minhas Finanças — Service Worker
    Para publicar uma atualização: altere VERSION abaixo e suba os arquivos novamente. */
-const VERSION = 'financas-v1.0.0';
+const VERSION = 'financas-v1.1.0';
 const ASSETS = [
   './',
   './index.html',
