@@ -180,6 +180,12 @@ svg text.dv{font-size:15px;font-weight:800;fill:var(--text);text-anchor:middle}
 .rec-list li{margin-bottom:6px}
 .rec-note{font-size:11.5px;color:var(--muted);margin:8px 0 0}
 .tag-auto{font-size:10.5px;font-weight:700;background:color-mix(in srgb,var(--brand) 14%,var(--surface));color:var(--brand);padding:1px 6px;border-radius:5px;margin-left:5px}
+.mode-cap{text-align:center;font-size:12px;color:var(--muted);margin:-2px 0 12px}
+.mode-cap button{background:none;border:0;color:var(--brand);font-weight:700;font-size:12px;padding:0;text-decoration:underline;cursor:pointer}
+.warn-banner{width:100%;display:flex;gap:12px;align-items:center;text-align:left;border:1px solid color-mix(in srgb,#f59e0b 55%,var(--line));border-radius:14px;padding:12px 14px;background:color-mix(in srgb,#f59e0b 12%,var(--surface));color:var(--text);margin:2px 0 10px}
+.warn-banner .ic{font-size:22px;flex:none}
+.warn-banner b{display:block;font-size:14px}
+.warn-banner small{color:var(--muted);font-size:12.5px}
 .sw{display:flex;flex-wrap:wrap;gap:10px}
 .sw button{width:38px;height:38px;border-radius:10px;border:3px solid transparent;padding:0}
 .sw button.on{border-color:var(--text)}
@@ -309,7 +315,7 @@ svg text.dv{font-size:15px;font-weight:800;fill:var(--text);text-anchor:middle}
 <script>
 'use strict';
 /* ============ CONSTANTES E UTILITÁRIOS ============ */
-const APP_VER = '1.2.0';
+const APP_VER = '1.2.1';
 const nextPeriodo = p => { const [a, m] = p.split('/').map(Number); return m === 12 ? `${a + 1}/01` : `${a}/${pad2(m + 1)}`; };
 const prevPeriodo = p => { const [a, m] = p.split('/').map(Number); return m === 1 ? `${a - 1}/12` : `${a}/${pad2(m - 1)}`; };
 const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
@@ -478,13 +484,13 @@ function itemHTML(m) {
   let badge = '', cls = '';
   if (pend) {
     const d = diasAte(m.venc);
-    if (d < 0) { badge = `<span class="badge b-late">Vencida há ${-d} dia${-d > 1 ? 's' : ''}</span>`; cls = 'late'; }
-    else if (d === 0) { badge = '<span class="badge b-late">Vence hoje</span>'; cls = 'late'; }
-    else if (d <= 3) { badge = `<span class="badge b-soon">Vence em ${d} dia${d > 1 ? 's' : ''}</span>`; cls = 'soon'; }
+    if (d < 0) { badge = `<span class="badge b-late">${ent ? 'Em atraso há' : 'Vencida há'} ${-d} dia${-d > 1 ? 's' : ''}</span>`; cls = 'late'; }
+    else if (d === 0) { badge = `<span class="badge b-late">${ent ? 'Previsto para hoje' : 'Vence hoje'}</span>`; cls = 'late'; }
+    else if (d <= 3) { badge = `<span class="badge b-soon">${ent ? 'Previsto em' : 'Vence em'} ${d} dia${d > 1 ? 's' : ''}</span>`; cls = 'soon'; }
     else badge = `<span class="badge b-pend">${ent ? 'A receber' : 'A pagar'}</span>`;
   } else badge = `<span class="badge b-ok">${ent ? 'Recebido' : 'Pago'} em ${fmtData(m.dataPag)}</span>`;
   return `<div class="item ${ent ? 'e' : 'd'} ${cls}">
-    <button class="tog ${pend ? '' : 'paid'}" data-tog="${m.id}" aria-label="${pend ? 'Marcar como pago' : 'Marcar como pendente'}">${pend ? '' : ICON_CHECK}</button>
+    <button class="tog ${pend ? '' : 'paid'}" data-tog="${m.id}" aria-label="${pend ? (ent ? 'Marcar como recebido' : 'Marcar como pago') : 'Marcar como pendente'}">${pend ? '' : ICON_CHECK}</button>
     <div class="main" data-edit="${m.id}">
       <div class="title">${esc(m.titulo)}</div>
       <div class="sub">${esc(c ? c.nome : 'Sem categoria')} · ${fmtData(m.venc)} · ${esc(m.forma)}</div>
@@ -492,6 +498,11 @@ function itemHTML(m) {
     </div>
     <div class="val num ${ent ? 'pos' : 'neg'}" data-edit="${m.id}">${ent ? '+' : '−'} ${fmt(m.valor)}</div>
   </div>`;
+}
+
+function getMesesAbertosAnteriores() {
+  const pAtual = periodoAtual();
+  return [...new Set(S.movs.map(m => m.periodo).filter(p => p && p < pAtual && !isFechado(p)))].sort();
 }
 
 function renderMovs() {
@@ -507,6 +518,14 @@ function renderMovs() {
     const { lista, ultimo } = u.autoFechAviso;
     const nomes = lista.map(periodoLabel).join(', ');
     banners += `<button type="button" class="auto-banner" data-fech="${ultimo}"><span class="ic">🔒</span><span><b>Fechamento automático concluído (${esc(nomes)})</b><small>Virou o mês e o relatório já foi fechado. Toque para ver o resumo e as recomendações.</small></span></button>`;
+  }
+  if ((S.cfg.autoFech || 'dia1') === 'manual') {
+    const abertos = getMesesAbertosAnteriores();
+    if (abertos.length) {
+      const alvo = abertos[abertos.length - 1];
+      const nomes = abertos.map(periodoLabel).join(', ');
+      banners += `<button type="button" class="warn-banner" data-fech="${alvo}"><span class="ic">🗓️</span><span><b>${esc(nomes)} ainda não foi fechado</b><small>Modo manual ativo: toque aqui para revisar e fechar o mês.</small></span></button>`;
+    }
   }
   if (venc.length || prox.length) {
     const partes = [];
@@ -561,23 +580,25 @@ function openForm(id, copia) {
     : copia ? { ...copia, status:'Pendente', dataPag:'' }
     : { tipo:'Despesa', titulo:'', catId:'', natureza:'Variável', valor:'', venc:hoje(), forma:'Pix', status:'Pendente', dataPag:'' };
   const travado = edit && isFechado(orig.periodo);
+  let statusManual = edit || !!copia;
+  let pagManual = edit && !!orig.dataPag;
 
   openSheet(`<h2>${edit ? 'Editar movimentação' : (copia ? 'Duplicar movimentação' : 'Nova movimentação')}</h2>
     ${travado ? `<p class="hint">🔒 ${periodoLabel(orig.periodo)} está fechado. Reabra o fechamento para alterar este lançamento.</p>` : ''}
     <div class="seg tipo" id="fTipo" style="margin-bottom:14px">
       <button type="button" data-v="Entrada">Entrada</button><button type="button" data-v="Despesa">Despesa</button>
     </div>
-    <label class="field">Título / descrição<input id="fTitulo" maxlength="80" value="${esc(f.titulo)}" placeholder="Ex.: Salário, Combustível, Parcela Nubank" autocomplete="off"></label>
+    <label class="field">Título / descrição<input id="fTitulo" maxlength="80" value="${esc(f.titulo)}" placeholder="Ex.: Combustível, Mercado, Aluguel, Parcela Nubank" autocomplete="off"></label>
     <div class="row2">
       <label class="field">Valor (R$)<input id="fValor" inputmode="decimal" value="${f.valor !== '' ? Number(f.valor).toFixed(2).replace('.', ',') : ''}" placeholder="0,00" autocomplete="off"></label>
-      <label class="field">Vencimento<input id="fVenc" type="date" value="${f.venc}"></label>
+      <label class="field"><span id="lblVenc">Vencimento</span><input id="fVenc" type="date" value="${f.venc}"></label>
     </div>
     <label class="field">Categoria<select id="fCat"></select></label>
     <label class="field" id="wNat">Natureza da despesa<select id="fNat">${NATS.map(n => `<option>${n}</option>`).join('')}</select></label>
-    <label class="field">Forma de pagamento<select id="fForma">${FORMAS.map(n => `<option ${n === f.forma ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    <div class="field"><span>Status</span><div class="seg" id="fSt"><button type="button" data-v="Pendente">Pendente</button><button type="button" data-v="Pago">Pago / Recebido</button></div></div>
-    <label class="field" id="wPag">Data de pagamento<input id="fPag" type="date" value="${f.dataPag || ''}"></label>
-    ${edit ? '' : `<label class="field">Repetir nos meses seguintes<select id="fRep">${Array.from({ length:25 }, (_, i) => `<option value="${i}">${i ? `Sim, por mais ${i} ${i > 1 ? 'meses' : 'mês'} (${i + 1} lançamentos)` : 'Não repetir'}</option>`).join('')}</select></label>`}
+    <label class="field"><span id="lblForma">Forma de pagamento</span><select id="fForma"></select></label>
+    <div class="field"><span>Status</span><div class="seg" id="fSt"><button type="button" data-v="Pendente" id="btnStPend">Pendente</button><button type="button" data-v="Pago" id="btnStPago">Pago</button></div></div>
+    <label class="field" id="wPag"><span id="lblPag">Data de pagamento</span><input id="fPag" type="date" value="${f.dataPag || ''}"></label>
+    ${edit ? '' : `<label class="field"><span id="lblRep">Parcelar / repetir nos meses seguintes</span><select id="fRep">${Array.from({ length:25 }, (_, i) => `<option value="${i}">${i ? `Sim, por mais ${i} ${i > 1 ? 'meses' : 'mês'} (${i + 1} lançamentos)` : 'Não repetir'}</option>`).join('')}</select></label>`}
     <p class="hint">Período de agrupamento: <b id="fPer"></b></p>
     <div class="actions">
       <button class="btn pri" id="fSalvar">Salvar</button>
@@ -595,20 +616,72 @@ function openForm(id, copia) {
     $('#fCat').value = cs.some(c => c.id === f.catId) ? f.catId : '';
     $('#fNat').value = f.natureza || 'Variável';
   };
+  const fillFormas = () => {
+    const listaFormas = f.tipo === 'Entrada' ? ['Pix', 'Transferência', 'Dinheiro', 'Débito'] : FORMAS;
+    if (!listaFormas.includes(f.forma)) f.forma = listaFormas[0];
+    $('#fForma').innerHTML = listaFormas.map(n => `<option value="${n}" ${n === f.forma ? 'selected' : ''}>${n}</option>`).join('');
+  };
+  const aplicarStatusInteligente = () => {
+    if (statusManual) return;
+    const v = $('#fVenc').value || hoje();
+    if (f.tipo === 'Entrada') {
+      if (v <= hoje()) {
+        f.status = 'Pago';
+        if (!pagManual) $('#fPag').value = v;
+      } else {
+        f.status = 'Pendente';
+      }
+    } else {
+      f.status = 'Pendente';
+    }
+  };
   const sync = () => {
+    const isE = f.tipo === 'Entrada';
     $$('#fTipo button').forEach(b => b.classList.toggle('on', b.dataset.v === f.tipo));
     $$('#fSt button').forEach(b => b.classList.toggle('on', b.dataset.v === f.status));
-    $('#wNat').hidden = f.tipo !== 'Despesa';
+    $('#fTitulo').placeholder = isE ? 'Ex.: Salário, Adiantamento, Serviço extra, Pix recebido' : 'Ex.: Combustível, Mercado, Aluguel, Parcela Nubank';
+    $('#lblVenc').textContent = isE ? 'Data' : 'Vencimento';
+    $('#lblForma').textContent = isE ? 'Forma de recebimento' : 'Forma de pagamento';
+    $('#btnStPend').textContent = isE ? 'A receber' : 'Pendente';
+    $('#btnStPago').textContent = isE ? 'Recebido' : 'Pago';
+    $('#lblPag').textContent = isE ? 'Data do recebimento' : 'Data de pagamento';
+    if ($('#lblRep')) $('#lblRep').textContent = isE ? 'Repetir receita fixa' : 'Parcelar / repetir nos meses seguintes';
+    $('#wNat').hidden = isE;
     $('#wPag').hidden = f.status !== 'Pago';
     const v = $('#fVenc').value;
     $('#fPer').textContent = v ? periodoDe(v) + ' (' + periodoLabel(periodoDe(v)) + ')' : '—';
   };
-  fillCats(); sync();
-  $('#fTipo').onclick = e => { const b = e.target.closest('button'); if (!b) return; f.tipo = b.dataset.v; f.catId = ''; fillCats(); sync(); };
-  $('#fSt').onclick = e => { const b = e.target.closest('button'); if (!b) return; f.status = b.dataset.v; if (f.status === 'Pago' && !$('#fPag').value) $('#fPag').value = hoje(); sync(); };
+  aplicarStatusInteligente();
+  fillCats();
+  fillFormas();
+  sync();
+  $('#fTipo').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b || b.dataset.v === f.tipo) return;
+    f.tipo = b.dataset.v;
+    f.catId = '';
+    aplicarStatusInteligente();
+    fillCats();
+    fillFormas();
+    sync();
+  };
+  $('#fSt').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    statusManual = true;
+    f.status = b.dataset.v;
+    if (f.status === 'Pago' && !$('#fPag').value) $('#fPag').value = $('#fVenc').value || hoje();
+    sync();
+  };
+  $('#fPag').oninput = () => { pagManual = true; };
+  $('#fForma').onchange = e => { f.forma = e.target.value; };
   $('#fCat').onchange = e => { f.catId = e.target.value; const c = cat(f.catId); if (c && c.tipo === 'Despesa' && c.natureza) { f.natureza = c.natureza; $('#fNat').value = c.natureza; } };
   $('#fNat').onchange = e => { f.natureza = e.target.value; };
-  $('#fVenc').oninput = sync;
+  $('#fVenc').oninput = () => {
+    aplicarStatusInteligente();
+    if (f.status === 'Pago' && !pagManual) $('#fPag').value = $('#fVenc').value || hoje();
+    sync();
+  };
   $('#fSalvar').onclick = () => salvarMov(orig, f);
   if (edit) {
     $('#fDup').onclick = () => openForm(null, { ...orig, titulo:orig.titulo, venc:addMeses(orig.venc, 1) });
@@ -872,13 +945,43 @@ function renderRel() {
   const saldoReal = tAll.ep - tAll.sp;
   const mesDiag = u.relMes || (pers.length ? pers[pers.length - 1] : periodoAtual());
   const dadosDiag = S.fech.find(x => x.id === mesDiag)?.dados || dadosFech(mesDiag);
+  const modo = S.cfg.autoFech || 'dia1';
+  const isManual = modo === 'manual';
+  const pAtual = periodoAtual();
+  const diaHoje = +hoje().slice(8, 10);
+  const abertosAnt = isManual ? getMesesAbertosAnteriores() : [];
+
+  let lembretesManual = '';
+  if (isManual) {
+    if (abertosAnt.length) {
+      const alvo = abertosAnt[abertosAnt.length - 1];
+      const nomes = abertosAnt.map(periodoLabel).join(', ');
+      lembretesManual += `<button type="button" class="warn-banner" data-fech="${alvo}"><span class="ic">⚠️</span><span><b>${esc(nomes)} ainda não foi fechado</b><small>Toque aqui para revisar suas pendências e fechar o mês manualmente.</small></span></button>`;
+    }
+    if (diaHoje >= 28 && !isFechado(pAtual) && doMes(pAtual).length) {
+      const pendAtual = doMes(pAtual).filter(m => m.status !== 'Pago').length;
+      lembretesManual += `<button type="button" class="auto-banner" data-fech="${pAtual}"><span class="ic">🗓️</span><span><b>Reta final de ${esc(periodoLabel(pAtual))}</b><small>${pendAtual ? `Ainda há ${pendAtual} lançamento(s) pendente(s). ` : ''}Lembre-se de fechar o mês manualmente ao concluir.</small></span></button>`;
+    }
+  }
+
+  const mesAlvoBtn = (isManual && !u.relMes && abertosAnt.length) ? abertosAnt[abertosAnt.length - 1] : (u.relMes || pAtual);
+  const jaFechadoAlvo = isFechado(mesAlvoBtn);
+  const btnTexto = isManual
+    ? (jaFechadoAlvo ? 'Abrir fechamento do mês' : '🔒 Fechar mês manualmente')
+    : 'Abrir fechamento do mês';
+  const legTexto = isManual
+    ? 'Modo manual ativo: o mês não fecha sozinho'
+    : (modo === 'dia5' ? 'Fechamento automático ativo (após dia 5)' : 'Fechamento automático ativo (no dia 1º)');
+
   v.innerHTML = `
+    ${lembretesManual}
     <div class="kpis">
       <div class="kpi main"><span>Saldo real atual</span><b class="num">${fmt(saldoReal)}</b><small>Tudo o que já foi recebido menos tudo o que já foi pago</small></div>
       <div class="kpi"><span>A receber</span><b class="num pos">${fmt(tb.en)}</b><small>${rotulo}</small></div>
       <div class="kpi"><span>A pagar</span><b class="num neg">${fmt(tb.sn)}</b><small>${rotulo}</small></div>
     </div>
-    <button class="btn pri block" data-act="abrirFech">Abrir fechamento do mês</button>
+    <button class="btn pri block" data-act="abrirFech">${btnTexto}</button>
+    <p class="mode-cap">${legTexto} · <button type="button" data-act="config">Alterar</button></p>
     ${recomendacoesHTML(mesDiag, dadosDiag, true)}
     <div class="card"><h4>Entradas x saídas mês a mês</h4>${barChart(pers)}</div>
     <label class="field">Período dos gráficos de rosca e dos totais pendentes<select id="relMes">${opcoesMes(u.relMes, true)}</select></label>
@@ -953,14 +1056,25 @@ function renderFech() {
   const { p, f, d } = fechAtual();
   $('#fechMes').innerHTML = opcoesMes(p, false);
   const vazio = !d.itens.length;
+  const modo = S.cfg.autoFech || 'dia1';
+  const isManual = modo === 'manual';
+  const foiReaberto = (S.cfg.reabertos || []).includes(p);
+  const podeFecharAgora = !f && !vazio && (isManual || foiReaberto);
+  const btnFecharLabel = foiReaberto && !isManual ? '🔒 Fechar novamente' : '🔒 Fechar e travar este mês';
+  const hintAberto = isManual
+    ? 'Ao fechar, um retrato do mês é salvo no histórico e os lançamentos deste mês ficam bloqueados para edição.'
+    : (foiReaberto
+      ? 'Este mês foi reaberto para edição. Toque em "Fechar novamente" quando terminar os ajustes.'
+      : `⏳ Fechamento automático ativo: este mês será fechado e travado sozinho na virada do mês (${modo === 'dia5' ? 'após o dia 5' : 'no dia 1º'}).`);
+
   $('#fechBody').innerHTML = (vazio ? '<div class="empty">Nenhuma movimentação neste mês.</div>' : relatorioHTML(p, d, f)) +
     `<div class="actions">
-      ${f ? '<button class="btn sec" data-act="reabrir">🔓 Reabrir mês para edição</button>' : (vazio ? '' : '<button class="btn pri" data-act="travar">🔒 Fechar e travar este mês</button>')}
+      ${f ? '<button class="btn sec" data-act="reabrir">🔓 Reabrir mês para edição</button>' : (podeFecharAgora ? `<button class="btn pri" data-act="travar">${btnFecharLabel}</button>` : '')}
       ${vazio ? '' : `<button class="btn sec" data-act="imprimir">🖨️ Salvar em PDF / imprimir</button>
       <button class="btn sec" data-act="compartilhar">📤 Compartilhar resumo</button>
       <button class="btn sec" data-act="csvMes">📄 Exportar CSV do mês</button>`}
     </div>
-    ${f ? '' : (vazio ? '' : '<p class="hint">Ao fechar, um retrato do mês é salvo no histórico e os lançamentos deste mês ficam bloqueados para edição.</p>')}
+    ${f || vazio ? '' : `<p class="hint">${hintAberto}</p>`}
     <div class="card"><h4>Histórico de meses fechados</h4>${histHTML()}</div>`;
 }
 function openFech(p) {
@@ -1200,7 +1314,12 @@ const ACOES = {
   novaCat: () => openCatForm(null),
   limparCats: () => limparCategoriasSemUso(),
   restaurarCats: () => restaurarCategoriasPadrao(),
-  abrirFech: () => openFech(),
+  abrirFech: () => {
+    const isManual = (S.cfg.autoFech || 'dia1') === 'manual';
+    const abertosAnt = isManual ? getMesesAbertosAnteriores() : [];
+    const alvo = (!S.ui.relMes && abertosAnt.length) ? abertosAnt[abertosAnt.length - 1] : undefined;
+    openFech(alvo);
+  },
   fecharFech: () => popOverlay(),
   travar: async () => {
     const { p, d } = fechAtual();
